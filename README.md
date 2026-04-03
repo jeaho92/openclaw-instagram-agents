@@ -1,17 +1,18 @@
 # OpenClaw Instagram Multi-Agent System
 
-> Two autonomous AI agents working in parallel to browse Instagram Reels, collect engagement data, and research influencers — all controlled via Chrome DevTools Protocol direct connections.
+> Three autonomous AI agents organized as a team — browsing Instagram Reels, researching influencers, and QA-inspecting data quality — all controlled via Chrome DevTools Protocol direct connections.
 
 ## Overview
 
-This project demonstrates a **production multi-agent system** built on [OpenClaw](https://github.com/nicepkg/openclaw) that automates Instagram influencer analysis. Two agents operate simultaneously, each with its own Chrome browser, communicating through OpenClaw's agent messaging system and recording results to Google Sheets.
+This project demonstrates a **production multi-agent system** built on [OpenClaw](https://github.com/nicepkg/openclaw) that automates Instagram influencer analysis. Three agents operate as **"Team 1"**, with a team lead supervising two workers, communicating through OpenClaw's agent messaging system and recording results to Google Sheets.
 
-### Agents
+### Team 1 (1팀)
 
-| Agent | Name | Role | Browser Port | Sheet |
-|-------|------|------|-------------|-------|
-| **MZ (엠지)** | 🦞 엠지 | Reels browsing & data collection | CDP :18800 | MZ Sheet |
-| **Search (서치)** | 🔍 서치 | Influencer deep research | CDP :18801 | Research Sheet |
+| Role | Agent | Name | Responsibility |
+|------|-------|------|---------------|
+| **Team Lead** | 🐉 도람뿌 (Dorambbu) | `team-lead` | QA inspection, data quality auditing, rework orders |
+| **Worker** | 🦞 엠지 (MZ) | `main` | Reels browsing & engagement data collection (CDP :18800) |
+| **Worker** | 🔍 서치 (Search) | `research` | Influencer deep research & profiling (CDP :18801) |
 
 ### Performance
 
@@ -25,26 +26,31 @@ This project demonstrates a **production multi-agent system** built on [OpenClaw
 ## Architecture
 
 ```
-┌─────────────┐     CDP :18800     ┌──────────────┐
-│  MZ Agent   │◄──── WebSocket ───►│  Chrome (MZ)  │
-│  browse-    │                    │  Instagram    │
-│  reels.py   │                    │  Reels Feed   │
-└──────┬──────┘                    └──────────────┘
-       │
-       │ openclaw agent --message
-       │ (new handles every 10 reels)
-       │
-┌──────▼──────┐     CDP :18801     ┌──────────────┐
-│Search Agent │◄──── WebSocket ───►│Chrome (Search)│
-│  research-  │                    │  Instagram    │
-│  influencer │                    │  Profiles     │
-└──────┬──────┘                    └──────────────┘
-       │
-       ▼
-┌──────────────┐
-│ Google Sheets│
-│ (MZ + Research sheets)
-└──────────────┘
+                    ┌──────────────────────┐
+                    │  🐉 도람뿌 (Team Lead)│
+                    │  qa-inspect.py       │
+                    │  Data QA + Rework    │
+                    └──┬──────────────┬────┘
+                       │ inspect      │ inspect
+                       │ & command    │ & command
+               ┌───────▼───┐   ┌─────▼──────┐
+               │ 🦞 엠지    │   │ 🔍 서치     │
+               │ browse-   │   │ research-  │
+               │ reels.py  │   │ influencer │
+               └─────┬─────┘   └─────┬──────┘
+                     │               │
+              CDP :18800       CDP :18801
+                     │               │
+               ┌─────▼─────┐  ┌─────▼──────┐
+               │Chrome (MZ)│  │Chrome(Srch)│
+               └─────┬─────┘  └─────┬──────┘
+                     │               │
+                     └───────┬───────┘
+                             ▼
+                    ┌────────────────┐
+                    │ Google Sheets  │
+                    │ MZ + Research  │
+                    └────────────────┘
 ```
 
 For detailed architecture docs, see [docs/architecture.md](docs/architecture.md).
@@ -79,6 +85,22 @@ For detailed architecture docs, see [docs/architecture.md](docs/architecture.md)
 
 **Speed:** ~1 influencer/minute (including 10-20 reels per profile)
 
+### Team Lead (도람뿌) — QA Inspector
+
+1. Reads both MZ Sheet and Research Sheet via Google Sheets API
+2. Runs 5-point quality inspection:
+   - **MZ data completeness:** N/A ratio, empty handles, duplicate URLs
+   - **Research data completeness:** N/A ratio, missing fields
+   - **MZ→Research coverage:** Handles in MZ sheet not yet researched
+   - **Match verification:** MZ matches properly flagged in Research sheet
+   - **Anomaly detection:** Random sample checks for abnormal data
+3. If issues found:
+   - Sends rework orders to MZ or Search via `openclaw agent --message`
+   - Reports critical issues to user via Telegram
+4. Outputs JSON report to `qa-result.json`
+
+**Runs on:** HEARTBEAT schedule (every 10-15 minutes)
+
 ## Key Innovation: CDP Direct Connection
 
 The biggest performance breakthrough was **bypassing OpenClaw's gateway** and connecting directly to Chrome via WebSocket.
@@ -111,18 +133,31 @@ openclaw-instagram-agents/
 │   │   └── skills/
 │   │       └── browse-reels/
 │   │           └── SKILL.md         # Skill definition
-│   └── search/                      # Search Agent (Researcher)
-│       ├── IDENTITY.md
-│       ├── HEARTBEAT.md
+│   ├── search/                      # Search Agent (Researcher)
+│   │   ├── IDENTITY.md
+│   │   ├── HEARTBEAT.md
+│   │   ├── SOUL.md
+│   │   ├── AGENTS.md
+│   │   ├── BOOTSTRAP.md
+│   │   ├── USER.md
+│   │   ├── TOOLS.md
+│   │   ├── scripts/
+│   │   │   └── research-influencer.py  # CDP direct researcher
+│   │   └── skills/
+│   │       └── research-influencer/
+│   │           └── SKILL.md
+│   └── team-lead/                   # Team Lead (QA Inspector)
+│       ├── IDENTITY.md              # Dorambbu identity
+│       ├── HEARTBEAT.md             # Periodic QA checks
 │       ├── SOUL.md
 │       ├── AGENTS.md
 │       ├── BOOTSTRAP.md
 │       ├── USER.md
 │       ├── TOOLS.md
 │       ├── scripts/
-│       │   └── research-influencer.py  # CDP direct researcher
+│       │   └── qa-inspect.py        # Data quality inspection
 │       └── skills/
-│           └── research-influencer/
+│           └── qa-inspect/
 │               └── SKILL.md
 └── docs/
     ├── architecture.md              # System architecture deep-dive
