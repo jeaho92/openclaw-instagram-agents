@@ -1,0 +1,19 @@
+# 민감한 정보
+.env
+*.json.bak
+**/*credentials*
+**/*secret*
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# 로그
+*.log
+/tmp/
+
+# OS
+.DS_Store
